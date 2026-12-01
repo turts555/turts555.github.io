@@ -101,7 +101,7 @@ td.ok{background:var(--ok)} td.hi{background:var(--hi)} td.lo{background:var(--l
   <div class="legend">&#9650; answer is higher &nbsp; &#9660; answer is lower &nbsp; &#10003; correct &nbsp; Brand: &#10003; same manufacturer, &#10007; different &nbsp; ? you guessed a plane with no data for that stat &nbsp; &ndash; answer has no data for that stat</div>
 </div>
 
-<div class="card" id="emptyMsg" hidden><b>Endless mode isn't ready yet.</b><br>It only uses planes that have a photo, and none of this week's planes have one yet. Please check back soon!</div>
+<div class="card" id="emptyMsg" hidden><b>Endless mode isn't ready yet.</b><br>It only uses planes that have a photo, and none of this week's planes are ready yet. Please check back soon!</div>
 
 <div class="card" id="result" hidden></div>
 </div>
@@ -339,7 +339,7 @@ async function setupTest(){
   if(EP){
     document.title='Skydle Endless';
     $('#h1').innerHTML='&#9992;&#65039; SKYDLE <small style="font-size:.5em;color:var(--mut)">ENDLESS</small>';
-    $('#date').textContent='A new random plane every round: guess it in '+S.max_guesses+' tries, then play another. This week\'s list: '+S.source+' ('+S.pool+' planes, '+S.playable+' with photos)';
+    $('#date').textContent='A new random plane every round: guess it in '+S.max_guesses+' tries, then play another. This week\'s list: '+S.source+' ('+S.pool+' planes, '+S.playable+' ready to play)';
   }else{
     $('#date').textContent=new Date(S.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})
       +' - guess the aircraft in '+S.max_guesses+' tries';
@@ -347,7 +347,7 @@ async function setupTest(){
   if(S.endless){$('#nav').hidden=false;$(EP?'#navEndless':'#navDaily').classList.add('on');}
   if(EP){
     const info=$('#endlessInfo');info.hidden=false;
-    info.textContent='Playable: '+S.playable+' \u00b7 Missing a photo: '+S.no_photo+' \u00b7 Photo but fewer than 4 stats: '+S.few_stats+(S.built?' \u00b7 Site data built '+S.built:'');
+    info.textContent='Ready to play: '+S.playable+' \u00b7 Missing a photo: '+S.no_photo+' \u00b7 '+(S.min_stats===1?'Photo but no stats':'Photo but fewer than '+S.min_stats+' stats')+': '+S.few_stats+(S.built?' \u00b7 Site data built '+S.built:'');
   }
   if(EP&&S.empty){
     $('#emptyMsg').hidden=false;$('#play').style.display='none';$('#photoBox').closest('.card').hidden=true;renderStats();return;
