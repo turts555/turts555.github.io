@@ -137,6 +137,8 @@ function mtNext(st){
   y^=(y>>>11);y^=(y<<7)&0x9d2c5680;y^=(y<<15)&0xefc60000;y^=(y>>>18);return y>>>0;
 }
 async function pickFor(dateStr){
+  const ov=DATA.schedule&&DATA.schedule[dateStr];   // a date you set in schedule.csv wins
+  if(ov){const pl=DATA.planes.find(p=>p.icao===ov);if(pl)return pl;}
   const elig=DATA.planes.filter(p=>p.eligible).sort((a,b)=>a.icao<b.icao?-1:a.icao>b.icao?1:0);
   const enc=new TextEncoder().encode(dateStr);
   const dig=new Uint8Array(await crypto.subtle.digest('SHA-512',enc));
@@ -163,7 +165,7 @@ async function wikiLink(p){
 const api=async path=>{
   await loadData();
   const u=new URL(path,'http://x'),a=await pickFor(easternDate());
-  if(u.pathname==='/api/state')return {date:easternDate(),max_guesses:DATA.max_guesses,test_mode:false,endless:!!DATA.endless,has_photo:!!a.photo,
+  if(u.pathname==='/api/state')return {date:easternDate(),max_guesses:DATA.max_guesses,test_mode:false,endless:!!DATA.endless,round_key:(DATA.schedule&&DATA.schedule[easternDate()])||'',has_photo:!!a.photo,
     credit:a.credit||null,photo_url:a.photo?'photos/'+encodeURIComponent(a.photo):null};
   if(u.pathname==='/api/planes')return DATA.planes.map(p=>({icao:p.icao,name:p.name}));
   if(u.pathname==='/api/guess'){const g=DATA.planes.find(p=>p.icao.toUpperCase()===(u.searchParams.get('icao')||'').toUpperCase());
@@ -172,7 +174,7 @@ const api=async path=>{
     stats:LABELS.map(l=>({label:l,unit:UNITS[l],value:a.stats[l]}))};
   return {error:'not found'};
 };
-const key=()=>'skydle:'+S.date;
+const key=()=>'skydle:'+S.date+(S.round_key?':'+S.round_key:'');
 
 let photoFailed=false;
 function renderCredit(){

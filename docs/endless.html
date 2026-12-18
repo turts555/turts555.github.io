@@ -155,7 +155,7 @@ const api=async path=>{
     stats:LABELS.map(l=>({label:l,unit:UNITS[l],value:CUR.stats[l]}))};
   return {error:'not found'};
 };
-const key=()=>'skydle:'+S.date;
+const key=()=>'skydle:'+S.date+(S.round_key?':'+S.round_key:'');
 
 let photoFailed=false;
 function renderCredit(){
