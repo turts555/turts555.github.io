@@ -50,6 +50,14 @@ td.ok{background:var(--ok)} td.hi{background:var(--hi)} td.lo{background:var(--l
 .nav a{color:var(--mut);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 16px;font-size:.9rem}
 .nav a.on{background:#2a5bd7;border-color:#2a5bd7;color:#fff;font-weight:600}
 .stats{color:var(--mut);margin:0 0 10px;font-size:.9rem}
+.bar{display:flex;align-items:center;gap:8px;margin:5px 0}
+.bl{width:22px;text-align:right;color:var(--mut)}
+.bt{flex:1;background:#0a1530;border-radius:6px;height:22px;overflow:hidden}
+.bf{display:block;height:100%;background:#2a5bd7}
+.bf.fail{background:#8a3a3a}
+.bar.you .bf{background:var(--ok)}
+.bn{width:92px;font-size:.85rem}
+.avg{margin-top:10px}
 .credit{font-size:.8rem;color:var(--mut);margin-top:8px;text-align:center;min-height:1em}
 .credit a{color:#8fc1ff}
 .credit .warn{color:#ffb4b4}
@@ -104,6 +112,8 @@ td.ok{background:var(--ok)} td.hi{background:var(--hi)} td.lo{background:var(--l
 <div class="card" id="emptyMsg" hidden><b>Endless mode isn't ready yet.</b><br>It only uses planes that have a photo, and none of this week's planes are ready yet. Please check back soon!</div>
 
 <div class="card" id="result" hidden></div>
+
+<div class="card" id="community" hidden></div>
 </div>
 <script>window.SKYDLE_MODE="endless";
 const $=s=>document.querySelector(s);
@@ -220,6 +230,60 @@ async function newRound(){
   $('#result').hidden=true;$('#guess').value='';setMsg('');draw();
   renderPhoto();renderBoard();renderStats();$('#guess').focus();
 }
+/* ---- community stats: how everyone did on this puzzle ---- */
+const sfetch=async(url,opt)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);try{return await fetch(url,Object.assign({signal:c.signal},opt||{}));}finally{clearTimeout(t);}};
+const statKey=()=>S.date.replace(/-/g,'')+(S.round_key?'-'+String(S.round_key).replace(/[^A-Za-z0-9]/g,''):'');
+const cUrl=(tpl,key)=>S.stats.base+tpl.replace('{ns}',encodeURIComponent(S.stats.ns)).replace('{key}',encodeURIComponent(key));
+async function cGet(key){
+  const r=await sfetch(cUrl(S.stats.get,key));
+  if(r.status===404)return 0;
+  if(!r.ok)throw new Error('stats '+r.status);
+  return Number((await r.json())[S.stats.field])||0;
+}
+async function reportResult(n){   // n = guesses used; 0 = did not solve
+  if(S.stats.mode==='server'){
+    const r=await sfetch('/api/stats/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:S.date,result:n})});
+    if(!r.ok)throw new Error('stats '+r.status);return;
+  }
+  const r=await sfetch(cUrl(S.stats.hit,statKey()+'-'+(n?'g'+n:'x')));
+  if(!r.ok)throw new Error('stats '+r.status);
+}
+async function reportOnce(n){      // each browser counts once per puzzle
+  const k='skydle:reported:'+S.date+(S.round_key?':'+S.round_key:'');
+  try{if(localStorage.getItem(k))return;}catch(e){}
+  await reportResult(n);
+  try{localStorage.setItem(k,'1');}catch(e){}
+}
+async function loadDist(){
+  if(S.stats.mode==='server'){const j=await (await sfetch('/api/stats?date='+encodeURIComponent(S.date))).json();return {counts:j.counts,failed:j.failed};}
+  const keys=[];for(let i=1;i<=S.max_guesses;i++)keys.push('g'+i);keys.push('x');
+  const v=await Promise.all(keys.map(k=>cGet(statKey()+'-'+k)));
+  return {counts:v.slice(0,S.max_guesses),failed:v[S.max_guesses]};
+}
+function renderDist(d,mine){
+  const solved=d.counts.reduce((a,b)=>a+b,0),total=solved+d.failed;
+  const avg=solved?d.counts.reduce((s,c,i)=>s+c*(i+1),0)/solved:null;
+  const max=Math.max(1,...d.counts,d.failed);
+  const bar=(label,c,cls,you,g)=>'<div class="bar'+(you?' you':'')+'" data-g="'+g+'"><span class="bl">'+label+'</span><span class="bt"><span class="bf '+cls+'" style="width:'+(c?Math.max(4,Math.round(100*c/max)):0)+'%"></span></span><span class="bn">'+c+(you?' &larr; you':'')+'</span></div>';
+  let rows='';
+  d.counts.forEach((c,i)=>{rows+=bar(i+1,c,'',mine===i+1,i+1);});
+  rows+=bar('&#10007;',d.failed,'fail',mine===0,'x');
+  $('#community').innerHTML='<h3 style="margin:0 0 4px">How everyone did on this puzzle</h3>'+
+    '<div class="mut" id="cTotal">'+total+' player'+(total===1?'':'s')+' finished &middot; '+solved+' solved it'+(total?' ('+Math.round(100*solved/total)+'%)':'')+'</div>'+
+    '<div style="margin-top:8px">'+rows+'</div>'+
+    '<div class="avg" id="cAvg">Average: <b>'+(avg===null?'&ndash;':avg.toFixed(1))+'</b> guesses'+(solved?' (for players who solved it)':'')+'</div>'+
+    '<div class="legend">&#10007; = used all '+S.max_guesses+' guesses without solving it</div>';
+}
+async function showCommunity(won,n){
+  if(EP||S.test_mode||!S.stats||S.stats.mode==='none')return;
+  const box=$('#community');box.hidden=false;box.innerHTML='<span class="mut">Loading how everyone did...</span>';
+  try{
+    try{await reportOnce(won?n:0);}catch(e){}                 // a failed report must not hide the numbers
+    renderDist(await loadDist(),won?n:0);
+  }catch(e){
+    box.innerHTML='<span class="mut">Community stats aren\'t available right now. Your result is still saved on this device.</span>';
+  }
+}
 async function finish(){
   over=true;renderBoard();renderCredit();
   const won=guesses.some(g=>g.correct);
@@ -237,6 +301,7 @@ async function finish(){
   $('#sharePrev').textContent=shareText();
   $('#shareBtn').onclick=doShare;
   if(EP)$('#nextBtn').onclick=newRound;
+  showCommunity(won,guesses.length);
 }
 /* ---- share ---- */
 const SQ={correct:'\uD83D\uDFE9',higher:'\uD83D\uDFE8',lower:'\uD83D\uDFE6',wrong:'\uD83D\uDFE5'};
